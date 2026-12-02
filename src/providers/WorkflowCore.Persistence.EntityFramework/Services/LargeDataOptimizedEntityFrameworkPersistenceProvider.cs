@@ -138,5 +138,36 @@ namespace WorkflowCore.Persistence.EntityFramework.Services
                 await transaction.CommitAsync(cancellationToken);
             }
         }
+
+        public new async Task PersistWorkflow(WorkflowInstance workflow, List<EventSubscription> subscriptions, CancellationToken cancellationToken = default)
+        {
+            using (var db = _contextFactory.Build())
+            using (var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken))
+            {
+                var uid = new Guid(workflow.Id);
+                var existingEntity = await db.Set<PersistedWorkflow>()
+                    .Where(x => x.InstanceId == uid)
+                    .Include(wf => wf.ExecutionPointers)
+                    .ThenInclude(ep => ep.ExtensionAttributes)
+                    .Include(wf => wf.ExecutionPointers)
+                    .AsSplitQuery()
+                    .AsTracking()
+                    .FirstAsync(cancellationToken);
+
+                _ = workflow.ToPersistable(SerializerSettings, existingEntity);
+
+                foreach (var subscription in subscriptions ?? Enumerable.Empty<EventSubscription>())
+                {
+                    subscription.Id = Guid.NewGuid().ToString();
+                    var subscriptionPersistable = subscription.ToPersistable(SerializerSettings);
+                    db.Set<PersistedSubscription>().Add(subscriptionPersistable);
+                }
+
+                await db.SaveChangesAsync(cancellationToken);
+
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+        }
     }
 }
