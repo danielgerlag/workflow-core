@@ -244,6 +244,65 @@ namespace WorkflowCore.UnitTests.Services.DefinitionStorage
             body.Count.Should().Be(5);
         }
 
+        [Fact(DisplayName = "Fractional YAML enum input fails at load")]
+        public void FractionalYamlEnumInputFailsAtLoad()
+        {
+            var yaml =
+                "Id: PrimitiveInputsYamlFrac\n" +
+                "Version: 1\n" +
+                "Steps:\n" +
+                "  - Id: Step1\n" +
+                "    StepType: WorkflowCore.TestAssets.Steps.PrimitiveInputStep, WorkflowCore.TestAssets\n" +
+                "    Inputs:\n" +
+                "      Mode: 1.5\n";
+
+            var exception = Assert.Throws<ArgumentException>(() =>
+                _subject.LoadDefinition(yaml, Deserializers.Yaml));
+
+            exception.Message.Should().Contain("Failed to convert input 'Mode' for step 'Step1'");
+        }
+
+        [Fact(DisplayName = "Fractional JSON enum input fails at load")]
+        public void FractionalJsonEnumInputFailsAtLoad()
+        {
+            var json =
+                "{" +
+                "\"Id\": \"PrimitiveInputsJsonFrac\", \"Version\": 1," +
+                "\"Steps\": [{" +
+                    "\"Id\": \"Step1\"," +
+                    "\"StepType\": \"WorkflowCore.TestAssets.Steps.PrimitiveInputStep, WorkflowCore.TestAssets\"," +
+                    "\"Inputs\": {" +
+                        "\"Mode\": 1.5" +
+                    "}" +
+                "}]}";
+
+            var exception = Assert.Throws<ArgumentException>(() =>
+                _subject.LoadDefinition(json, Deserializers.Json));
+
+            exception.Message.Should().Contain("Failed to convert input 'Mode' for step 'Step1'");
+        }
+
+        [Fact(DisplayName = "Overflowing unquoted integer fails at load")]
+        public void OverflowingUnquotedIntegerFailsAtLoad()
+        {
+            var json =
+                "{" +
+                "\"Id\": \"PrimitiveInputsOverflow\", \"Version\": 1," +
+                "\"Steps\": [{" +
+                    "\"Id\": \"Step1\"," +
+                    "\"StepType\": \"WorkflowCore.TestAssets.Steps.PrimitiveInputStep, WorkflowCore.TestAssets\"," +
+                    "\"Inputs\": {" +
+                        "\"Count\": 9999999999" +
+                    "}" +
+                "}]}";
+
+            var exception = Assert.Throws<ArgumentException>(() =>
+                _subject.LoadDefinition(json, Deserializers.Json));
+
+            exception.Message.Should().Contain("Failed to convert input 'Count' for step 'Step1'");
+            exception.InnerException.Should().BeOfType<OverflowException>();
+        }
+
         private bool MatchTestDefinition(WorkflowDefinition def)
         {
             //TODO: make this better

@@ -288,7 +288,7 @@ namespace WorkflowCore.Services.DefinitionStorage
             try
             {
                 if (targetType.IsEnum)
-                    return Enum.ToObject(targetType, primitiveValue);
+                    return ConvertEnumInput(primitiveValue, targetType);
 
                 if (targetType.IsAssignableFrom(primitiveValue.GetType()))
                     return primitiveValue;
@@ -298,6 +298,46 @@ namespace WorkflowCore.Services.DefinitionStorage
             catch (Exception ex) when (ex is InvalidCastException || ex is FormatException || ex is OverflowException || ex is ArgumentException)
             {
                 throw new ArgumentException($"Failed to convert input '{inputKey}' for step '{stepId}' to type '{stepProperty.PropertyType.Name}'.", ex);
+            }
+        }
+
+        // Only integral values bind to enums, including whole-number floats and decimals,
+        // so a fractional input such as Mode: 1.5 fails at load on every runtime.
+        private static object ConvertEnumInput(object primitiveValue, Type enumType)
+        {
+            if (!IsIntegralEnumSource(primitiveValue))
+                throw new ArgumentException("Enum inputs must be integral values.");
+
+            var underlyingType = Enum.GetUnderlyingType(enumType);
+            var underlyingValue = System.Convert.ChangeType(primitiveValue, underlyingType, System.Globalization.CultureInfo.InvariantCulture);
+            return Enum.ToObject(enumType, underlyingValue);
+        }
+
+        private static bool IsIntegralEnumSource(object value)
+        {
+            switch (Type.GetTypeCode(value.GetType()))
+            {
+                case TypeCode.Byte:
+                case TypeCode.SByte:
+                case TypeCode.Int16:
+                case TypeCode.UInt16:
+                case TypeCode.Int32:
+                case TypeCode.UInt32:
+                case TypeCode.Int64:
+                case TypeCode.UInt64:
+                case TypeCode.Char:
+                    return true;
+                case TypeCode.Single:
+                    var f = (float)value;
+                    return !float.IsNaN(f) && !float.IsInfinity(f) && f == Math.Truncate(f);
+                case TypeCode.Double:
+                    var d = (double)value;
+                    return !double.IsNaN(d) && !double.IsInfinity(d) && d == Math.Truncate(d);
+                case TypeCode.Decimal:
+                    var m = (decimal)value;
+                    return m == decimal.Truncate(m);
+                default:
+                    return false;
             }
         }
 
