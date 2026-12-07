@@ -59,6 +59,11 @@ namespace WorkflowCore.Services.BackgroundTasks
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 workflow = await LoadWorkflow(itemId, cancellationToken);
+                if (workflow == null)
+                {
+                    Logger.LogWarning("Workflow {ItemId} was not found and will not be processed", itemId);
+                    return;
+                }
 
                 WorkflowActivity.Enrich(workflow, "process");
                 if (workflow.Status == WorkflowStatus.Runnable)
