@@ -269,19 +269,35 @@ namespace WorkflowCore.Services.DefinitionStorage
 
                 if (input.Value != null && (input.Value.GetType().IsPrimitive || input.Value is decimal))
                 {
-                    var primitiveValue = input.Value;
+                    var convertedValue = ConvertPrimitiveInput(input.Value, stepProperty, input.Key, source.Id);
                     void primitiveAction(IStepBody pStep, object pData)
                     {
-                        if (stepProperty.PropertyType.IsAssignableFrom(primitiveValue.GetType()))
-                            stepProperty.SetValue(pStep, primitiveValue);
-                        else
-                            stepProperty.SetValue(pStep, System.Convert.ChangeType(primitiveValue, stepProperty.PropertyType));
+                        stepProperty.SetValue(pStep, convertedValue);
                     }
                     step.Inputs.Add(new ActionParameter<IStepBody, object>(primitiveAction));
                     continue;
                 }
 
                 throw new ArgumentException($"Unknown type for input {input.Key} on {source.Id}");
+            }
+        }
+
+        private static object ConvertPrimitiveInput(object primitiveValue, PropertyInfo stepProperty, string inputKey, string stepId)
+        {
+            var targetType = Nullable.GetUnderlyingType(stepProperty.PropertyType) ?? stepProperty.PropertyType;
+            try
+            {
+                if (targetType.IsEnum)
+                    return Enum.ToObject(targetType, primitiveValue);
+
+                if (targetType.IsAssignableFrom(primitiveValue.GetType()))
+                    return primitiveValue;
+
+                return System.Convert.ChangeType(primitiveValue, targetType);
+            }
+            catch (Exception ex) when (ex is InvalidCastException || ex is FormatException || ex is OverflowException || ex is ArgumentException)
+            {
+                throw new ArgumentException($"Failed to convert input '{inputKey}' for step '{stepId}' to type '{stepProperty.PropertyType.Name}'.", ex);
             }
         }
 
