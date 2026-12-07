@@ -156,7 +156,8 @@ namespace WorkflowCore.Services
                 CancellationToken = cancellationToken
             };
 
-            using (var scope = _scopeProvider.CreateScope(context))
+            var scope = _scopeProvider.CreateScope(context);
+            try
             {
                 _logger.LogDebug("Starting step {StepName} on workflow {WorkflowId}", step.Name, workflow.Id);
 
@@ -200,6 +201,13 @@ namespace WorkflowCore.Services
 
                 _executionResultProcessor.ProcessExecutionResult(workflow, def, pointer, step, result, wfResult);
                 step.AfterExecute(wfResult, context, result, pointer);
+            }
+            finally
+            {
+                if (scope is IAsyncDisposable asyncScope)
+                    await asyncScope.DisposeAsync();
+                else
+                    scope?.Dispose();
             }
         }
 
