@@ -60,6 +60,7 @@ Steps:
 Inputs and outputs can be bound to a step as a key/value pair object, 
 * The `Inputs` collection, the key would match a property on the `Step` class and the value would be an expression with both the `data` and `context` parameters at your disposal.
 * The `Outputs` collection, the key would match a property on the `Data` class and the value would be an expression with both the `step` as a parameter at your disposal.
+* Unquoted YAML and JSON scalars (booleans, integers, floating-point numbers) are bound as constant values, not expressions. Quote the value when it should be evaluated as a Dynamic LINQ expression (`"data.Flag"`, `"false"`).
 
 Full details of the capabilities of  expression language can be found [here](https://github.com/StefH/System.Linq.Dynamic.Core/wiki/Dynamic-Expressions#expression-language)
 
@@ -177,7 +178,7 @@ If you want to evaluate an expression for a given property of your object, simpl
 
 #### Enums
 
-If your step has an enum property, you can just pass the string representation of the enum value and it will be automatically converted.
+If your step has an enum property, you can pass the string representation of the enum value and it will be automatically converted. Unquoted integer scalars are also accepted (`Mode: 1`) and mapped with `Enum.ToObject`.
 
 #### Environment variables available in input expressions
 
