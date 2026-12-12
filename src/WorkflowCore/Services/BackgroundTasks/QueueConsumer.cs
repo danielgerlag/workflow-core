@@ -103,11 +103,15 @@ namespace WorkflowCore.Services.BackgroundTasks
                     var hasTask = false;
                     lock (_activeTasks)
                     {
+                        // Record the second pass in the same critical section that ExecuteItem
+                        // uses to decide whether to finish, so the request cannot fall between
+                        // its last _secondPasses check and its _activeTasks.Remove.
                         hasTask = _activeTasks.ContainsKey(item);
+                        if (hasTask)
+                            _secondPasses.Add(item);
                     }
                     if (hasTask)
                     {
-                        _secondPasses.Add(item);
                         if (!EnableSecondPasses)
                             await QueueProvider.QueueWork(item, Queue);
                         activity?.Dispose();
@@ -115,7 +119,10 @@ namespace WorkflowCore.Services.BackgroundTasks
                         continue;
                     }
 
-                    _secondPasses.TryRemove(item);
+                    lock (_activeTasks)
+                    {
+                        _secondPasses.TryRemove(item);
+                    }
 
                     var waitHandle = new ManualResetEvent(false);
                     lock (_activeTasks)
@@ -174,13 +181,23 @@ namespace WorkflowCore.Services.BackgroundTasks
 
         private async Task ExecuteItem(string itemId, EventWaitHandle waitHandle, Activity activity)
         {
+            var released = false;
             try
             {
-                await ProcessItem(itemId, _cancellationTokenSource.Token);
-                while (EnableSecondPasses && _secondPasses.Contains(itemId))
+                while (true)
                 {
-                    _secondPasses.TryRemove(itemId);
                     await ProcessItem(itemId, _cancellationTokenSource.Token);
+                    if (!EnableSecondPasses)
+                        break;
+                    lock (_activeTasks)
+                    {
+                        if (!_secondPasses.TryRemove(itemId))
+                        {
+                            _activeTasks.Remove(itemId);
+                            released = true;
+                            break;
+                        }
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -195,10 +212,15 @@ namespace WorkflowCore.Services.BackgroundTasks
             finally
             {
                 waitHandle.Set();
-                _secondPasses.TryRemove(itemId);
-                lock (_activeTasks)
+                // When the loop already left _activeTasks under the lock, a new task may own this id
+                // and have a second pass recorded, so only clean up here on the other paths.
+                if (!released)
                 {
-                    _activeTasks.Remove(itemId);
+                    lock (_activeTasks)
+                    {
+                        _secondPasses.TryRemove(itemId);
+                        _activeTasks.Remove(itemId);
+                    }
                 }
             }
         }
