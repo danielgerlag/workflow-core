@@ -178,22 +178,21 @@ namespace WorkflowCore.Services.BackgroundTasks
                     bool acquiredLock = false;
                     try
                     {
+                        // Do not give up: if another consumer holds the event lock it may be about
+                        // to mark the event processed without having seen this new subscription,
+                        // and nothing else would ever re-open it for this subscriber.
                         acquiredLock = await _lockProvider.AcquireLock(eventKey, cancellationToken);
                         int attempt = 0;
-                        while (!acquiredLock && attempt < 10)
+                        while (!acquiredLock)
                         {
+                            if (++attempt == 10)
+                                Logger.LogWarning("Still waiting for lock on {EventKey}", eventKey);
                             await Task.Delay(Options.IdleTime, cancellationToken);
                             acquiredLock = await _lockProvider.AcquireLock(eventKey, cancellationToken);
-                            attempt++;
                         }
 
-                        if (!acquiredLock)
-                            Logger.LogWarning($"Failed to lock {evt}");
-                        else
-                        {
-                            _greylist.Remove(eventKey);
-                            await persistenceStore.MarkEventUnprocessed(evt, cancellationToken);
-                        }
+                        _greylist.Remove(eventKey);
+                        await persistenceStore.MarkEventUnprocessed(evt, cancellationToken);
                     }
                     finally
                     {
