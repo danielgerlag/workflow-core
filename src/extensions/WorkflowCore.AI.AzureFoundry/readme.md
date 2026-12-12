@@ -497,4 +497,4 @@ dotnet run
 
 ## License
 
-This extension is part of WorkflowCore and is released under the [MIT License](../../LICENSE.md).
+This extension is part of WorkflowCore and is released under the [MIT License](../../../LICENSE.md).
