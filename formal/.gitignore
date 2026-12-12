@@ -1,0 +1,11 @@
+# TLC output
+states/
+*.out
+*.st
+*.fp
+*.bin
+*_TTrace_*
+MC.tla
+MC.cfg
+# Local copy of tla2tools.jar
+.tools/

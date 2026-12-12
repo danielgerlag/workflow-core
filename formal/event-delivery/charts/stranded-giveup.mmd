@@ -1,0 +1,60 @@
+---
+title: "Workflow Core event delivery: two workflows waiting on the same event"
+---
+stateDiagram-v2
+  direction LR
+  state "Legend" as legend {
+    lg0: Breaks NoStrandedWaiter in some cases
+    lg1: Path to the NoStrandedWaiter bug
+  }
+  class lg0 mayBreak
+  class lg1 bugPath
+  state "At the same time" as all {
+    state "Workflow w1" as r0 {
+      s0: Not started
+      s1: Waiting, checking past events
+      s2: Event delivered, not yet run
+      s3: Finished
+      [*] --> s0
+      s0 --> s1: the workflow runs and saves its state
+      s1 --> s2: the consumer hands the event to the waiting step [when Event is Locked by an event consumer]
+      s2 --> s3: the workflow runs and saves its state
+    }
+    --
+    state "Workflow w2" as r1 {
+      s4: Not started
+      s5: Waiting, checking past events
+      s6: Waiting for event
+      [*] --> s4
+      s4 --> s5: the workflow runs and saves its state [when Workflow w1 is Finished and Event is Locked by an event consumer]
+      s5 --> s6: the workflow queues the past events [when Event is Marked processed]
+    }
+    --
+    state "Event" as r2 {
+      s7: Not published
+      s8: Unprocessed
+      s9: Locked by an event consumer
+      s10: Marked processed
+      [*] --> s7
+      s7 --> s8: an event is published [when Workflow w1 is Waiting, checking past events]
+      s8 --> s9: an event consumer picks up the event
+      s9 --> s10: the consumer marks the event processed [when Workflow w1 is Finished and Workflow w2 is Waiting, checking past events]
+      s10 --> s9: an event consumer picks up the event [when Workflow w2 is Waiting for event]
+      s9 --> s10: the consumer sees the event already processed and drops it [when Workflow w1 is Finished and Workflow w2 is Waiting for event]
+    }
+  }
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s3 mayBreak
+  class s3 bugPath
+  class s4 bugPath
+  class s5 bugPath
+  class s6 mayBreak
+  class s6 bugPath
+  class s7 bugPath
+  class s8 bugPath
+  class s9 bugPath
+  class s10 mayBreak
+  class s10 bugPath

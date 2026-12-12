@@ -1,0 +1,31 @@
+# suite | directory | spec | config | expectation | extra TLC args
+#
+# suite:        fast (PRs touching src/WorkflowCore/** or formal/**) | slow (nightly)
+# expectation:  pass                         TLC must finish with no error
+#               violation:Prop1[,Prop2...]   TLC must report each property as violated
+#                                            (a known violation on master, see README)
+#
+# Properties that are expected to hold fail the job when violated. Known
+# violations are checked the other way round, so a model edit that silently
+# stops reproducing a known bug also fails the job.
+#
+# Configs named before-1472-* and before-1473-* model the code before those
+# fixes and are kept for reference only. They are not run by CI.
+
+# Workflow lock: lock -> load -> persist -> unlock across two hosts.
+fast|workflow-lock|WorkflowLock.tla|single-node.cfg|pass|
+fast|workflow-lock|WorkflowLock.tla|lease-expiry.cfg|violation:MutualExclusion,NoLostUpdate|-continue
+
+# QueueConsumer second passes. Since #1473 the index-master configs model the fixed code.
+fast|second-pass|SecondPass.tla|requeue-master.cfg|pass|
+fast|second-pass|SecondPass.tla|requeue-master-live.cfg|pass|
+fast|second-pass|SecondPass.tla|index-master.cfg|pass|
+fast|second-pass|SecondPass.tla|index-master-live.cfg|pass|
+
+# Event delivery. Since #1472 master retries the event lock instead of giving up.
+# The two safety runs take 10 to 15 minutes each, so CI runs
+# every config in its own parallel job.
+slow|event-delivery|EventDelivery.tla|master-safety.cfg|pass|
+slow|event-delivery|EventDelivery.tla|master-nogiveup-safety.cfg|pass|
+slow|event-delivery|EventDelivery.tla|master-nogiveup-live.cfg|pass|
+slow|event-delivery|EventDelivery.tla|master-stranded-crash.cfg|violation:NoStrandedWaiter|

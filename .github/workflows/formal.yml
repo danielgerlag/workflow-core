@@ -1,0 +1,106 @@
+name: Formal models (TLA+)
+
+# TLC checks of the TLA+ models in /formal. See formal/README.md.
+#
+# fast: second-pass and workflow-lock models, about 10 seconds. Runs on pull
+#       requests and pushes that touch the core library or the models.
+# slow: event-delivery model, 10 to 15 minutes for the longest config (each
+#       config is its own parallel job). Runs nightly and on demand.
+#
+# Configs that reproduce a bug that is still open on master (the past-event
+# check failing, and lock lease expiry) are checked as expected violations.
+# Bugs fixed by #1472 and #1473 are modelled as fixed and expect a pass
+# (see "Known issues" in formal/README.md).
+on:
+  pull_request:
+    branches: [ master ]
+    paths:
+      - 'src/WorkflowCore/**'
+      - 'formal/**'
+      - '.github/workflows/formal.yml'
+  push:
+    branches: [ master ]
+    paths:
+      - 'src/WorkflowCore/**'
+      - 'formal/**'
+      - '.github/workflows/formal.yml'
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Pinned TLA+ tools. To upgrade, change both values and run formal/run-checks.sh locally.
+  TLA_VERSION: '1.7.4'
+  TLA_SHA256: '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88'
+
+jobs:
+  fast:
+    name: TLC (second-pass, workflow-lock)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Download tla2tools.jar
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tla2tools.jar" \
+            "https://github.com/tlaplus/tlaplus/releases/download/v${TLA_VERSION}/tla2tools.jar"
+          echo "${TLA_SHA256}  ${RUNNER_TEMP}/tla2tools.jar" | sha256sum --check --strict -
+          echo "TLA2TOOLS=${RUNNER_TEMP}/tla2tools.jar" >> "$GITHUB_ENV"
+      - name: Run TLC
+        run: formal/run-checks.sh fast
+
+  plan:
+    name: List nightly configs
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.repository == 'danielgerlag/workflow-core')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      configs: ${{ steps.list.outputs.configs }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "configs=$(formal/run-checks.sh --list slow)" >> "$GITHUB_OUTPUT"
+
+  event-delivery:
+    name: TLC event-delivery (${{ matrix.config }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        config: ${{ fromJSON(needs.plan.outputs.configs) }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Download tla2tools.jar
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/tla2tools.jar" \
+            "https://github.com/tlaplus/tlaplus/releases/download/v${TLA_VERSION}/tla2tools.jar"
+          echo "${TLA_SHA256}  ${RUNNER_TEMP}/tla2tools.jar" | sha256sum --check --strict -
+          echo "TLA2TOOLS=${RUNNER_TEMP}/tla2tools.jar" >> "$GITHUB_ENV"
+      - name: Run TLC
+        env:
+          CONFIG: ${{ matrix.config }}
+        run: formal/run-checks.sh slow "$CONFIG"
