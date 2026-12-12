@@ -9,6 +9,7 @@ namespace WorkflowCore.Tests.SqlServer
     {
         private readonly SqlServerResource _sqlServerResource;
         public static string ConnectionString { get; set; }
+        public static string OptimizedConnectionString { get; set; }
         public static string ScenarioConnectionString { get; set; }
 
         public SqlDockerSetup()
@@ -20,6 +21,7 @@ namespace WorkflowCore.Tests.SqlServer
         {
             await _sqlServerResource.InitializeAsync();
             ConnectionString = _sqlServerResource.CreateConnectionString("workflowcore-tests");
+            OptimizedConnectionString = _sqlServerResource.CreateConnectionString("workflowcore-optimized-tests");
             ScenarioConnectionString = _sqlServerResource.CreateConnectionString("workflowcore-scenario-tests");
         }
 
