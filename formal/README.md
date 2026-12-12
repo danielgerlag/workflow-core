@@ -2,7 +2,7 @@
 
 These are [TLA+](https://lamport.azurewebsites.net/tla/tla.html) models of three concurrency-sensitive parts of the engine. They are checked with the [TLC](https://github.com/tlaplus/tlaplus) model checker, which explores every interleaving of the modelled steps and reports a shortest trace for any property that fails.
 
-The models were written against `master` at `ef1f296` (v3.23.0). They are models of the code, not the code itself: TLC proves nothing about the C# until a model and its code are kept in step by hand. The line references below are for that revision.
+The models were written against `master` at `ef1f296` (v3.23.0), and the line references below are for that revision. Since then [#1472](https://github.com/danielgerlag/workflow-core/pull/1472) and [#1473](https://github.com/danielgerlag/workflow-core/pull/1473) have merged, and the `master-*` and `index-master*` configs describe the code after those fixes (see "Known issues" below). They are models of the code, not the code itself: TLC proves nothing about the C# until a model and its code are kept in step by hand.
 
 | Model | Directory | What it answers |
 |---|---|---|
@@ -64,7 +64,7 @@ The model is checked with 1 host, 2 workflows, 2 events and queue bound `MaxQ = 
 
 `second-pass/SecondPass.tla`
 
-**Models:** the dispatcher in `QueueConsumer.Execute` (`QueueConsumer.cs` 69-144) and `ExecuteItem` (175-204) for one item id, including the `_secondPasses.TryRemove` that #1444 added in `finally`. `SecondPasses = TRUE` is `IndexConsumer` (`EnableSecondPasses = true`, a busy item records a second pass and nothing is re-queued). `SecondPasses = FALSE` is `WorkflowConsumer` and `EventConsumer`, which re-queue instead. `Fixed = TRUE` models the proposed fix (record the second pass inside the same `lock (_activeTasks)` as the busy check, and decide "no pending pass, remove from `_activeTasks`" in one lock section).
+**Models:** the dispatcher in `QueueConsumer.Execute` (`QueueConsumer.cs` 69-144) and `ExecuteItem` (175-204) for one item id, including the `_secondPasses.TryRemove` that #1444 added in `finally`. `SecondPasses = TRUE` is `IndexConsumer` (`EnableSecondPasses = true`, a busy item records a second pass and nothing is re-queued). `SecondPasses = FALSE` is `WorkflowConsumer` and `EventConsumer`, which re-queue instead. `Fixed = TRUE` models the fix merged in #1473 (record the second pass inside the same `lock (_activeTasks)` as the busy check, and decide "no pending pass, remove from `_activeTasks`" in one lock section). It is what `master` does now.
 
 **Properties:**
 
@@ -88,45 +88,46 @@ The model is checked with 1 host, 2 workflows, 2 events and queue bound `MaxQ = 
 
 ## Configs
 
-Config names start with `master-` when the model describes what `master` does today, and `fix-` when it describes a proposed fix. For `second-pass/` the suffix says which consumer is modelled (`index` or `requeue`).
+Config names start with `master-` or end in `-master` when the model describes what `master` does today. Configs named `before-1472-*` and `before-1473-*` describe the code before those fixes merged; they are kept so the bugs can be reproduced, and CI does not run them. For `second-pass/` the middle of the name says which consumer is modelled (`index` or `requeue`).
 
 | Config | Result | Notes |
 |---|---|---|
 | `workflow-lock/single-node.cfg` | holds | Lock never expires. |
 | `workflow-lock/lease-expiry.cfg` | **violates** `MutualExclusion` and `NoLostUpdate` | Lease loss. |
 | `second-pass/requeue-master.cfg`, `requeue-master-live.cfg` | holds | `WorkflowConsumer` and `EventConsumer`. |
-| `second-pass/index-master.cfg` | **violates** `NoLostPass` and `NoStaleSecondPass` | `IndexConsumer` on master. |
-| `second-pass/index-master-live.cfg` | **violates** `EventuallyIndexed` | Same bug, as a liveness property. |
-| `second-pass/index-fixed.cfg`, `index-fixed-live.cfg` | holds | Model of the proposed fix. |
-| `second-pass/index-master-chart.cfg` | **violates** | Smaller bound (`MaxEnq = 2`) used to draw the chart. Not run in CI. |
-| `event-delivery/master-safety.cfg` | holds | `NoDoubleDelivery`, `CompletesOnce`, `DeliveredMatches`, `MutualExclusion`, `CompleteOnlyWhenDone`, `InOrder`. |
-| `event-delivery/master-stranded-giveup.cfg` | **violates** `NoStrandedWaiter` | 19-step trace. |
-| `event-delivery/master-giveup-live.cfg` | **violates** `NoStrandedWaiter` | The same path with one workflow and one event (14 steps). |
-| `event-delivery/master-stranded-crash.cfg` | **violates** `NoStrandedWaiter` | 10-step trace, still violated if the give-up is fixed. |
-| `event-delivery/fix-nogiveup-safety.cfg` | holds | `TryProcessSubscription` retries the event lock instead of giving up. All the safety properties above plus `NoStrandedWaiter`. |
-| `event-delivery/fix-nogiveup-live.cfg` | holds | Same fix, 2 workflows and 1 event, all invariants plus `EventuallyDelivered`. |
+| `second-pass/index-master.cfg` | holds | `IndexConsumer` after #1473 (`Fixed = TRUE`). |
+| `second-pass/index-master-live.cfg` | holds | Same, `EventuallyIndexed`. |
+| `second-pass/before-1473-index.cfg` | **violates** `NoLostPass` and `NoStaleSecondPass` | `IndexConsumer` before #1473. Not run in CI. |
+| `second-pass/before-1473-index-live.cfg` | **violates** `EventuallyIndexed` | Same bug, as a liveness property. Not run in CI. |
+| `second-pass/before-1473-index-chart.cfg` | **violates** | Smaller bound (`MaxEnq = 2`) used to draw the chart. Not run in CI. |
+| `event-delivery/master-safety.cfg` | holds | `NoDoubleDelivery`, `CompletesOnce`, `DeliveredMatches`, `MutualExclusion`, `CompleteOnlyWhenDone`, `InOrder`. After #1472 (`AllowGiveUp = FALSE`). |
+| `event-delivery/master-nogiveup-safety.cfg` | holds | The same properties plus `NoStrandedWaiter`, after #1472. |
+| `event-delivery/master-nogiveup-live.cfg` | holds | After #1472, 2 workflows and 1 event, all invariants plus `EventuallyDelivered`. |
+| `event-delivery/master-stranded-crash.cfg` | **violates** `NoStrandedWaiter` | 10-step trace. The past-event check fails or the host dies after the subscription is saved; #1472 does not fix this. |
+| `event-delivery/before-1472-stranded-giveup.cfg` | **violates** `NoStrandedWaiter` | 19-step trace, before #1472 (`AllowGiveUp = TRUE`). Not run in CI. |
+| `event-delivery/before-1472-giveup-live.cfg` | **violates** `NoStrandedWaiter` | The same path with one workflow and one event (14 steps), before #1472. Not run in CI. |
 
 `checks.txt` is the source of truth for what CI runs and what each config is expected to do.
 
-## Known violations on master
+## Known issues found by the models
 
-The `master-*` and `index-master*` configs reproduce these. Bugs 1 to 3 were each also reproduced with a failing test against the real code. Bug 4 was not.
+Bugs 1 to 3 were each reproduced with a failing test against the real code. Bug 4 was not.
 
-1. **A waiter is stranded when `TryProcessSubscription` gives up on a busy event lock.** A workflow that starts waiting while another consumer still holds the lock on the same event (for example, delivering it to another waiting workflow) tries the event lock about 11 times over roughly a second, logs `Failed to lock` and moves on. The consumer then marks the event processed, so the queued copy is dropped and the workflow waits forever for an event that matched. Configs: `master-stranded-giveup.cfg`, `master-giveup-live.cfg`. A fix PR (retry instead of giving up) is being opened separately; `fix-nogiveup-*.cfg` models it. *PR link: TODO.*
-2. **A waiter is stranded when the past-event check fails or the host dies after the subscription is saved.** Matching a new subscription against already-published events is a single best-effort step after the persist. If it throws or the process dies, nothing retries it. Config: `master-stranded-crash.cfg`. This still violates with fix 1 applied, because it needs a durable check (a design decision). *Design discussion: TODO.*
-3. **`QueueConsumer` loses a second pass queued while the item is finishing.** With `EnableSecondPasses = true` (`IndexConsumer`), the dispatcher's "item is busy" check and its `_secondPasses.Add` aren't atomic with the worker's last "no second pass" check and `_activeTasks` removal. The request can be dropped, so the search index stays stale, or a stale `_secondPasses` entry is left behind. Configs: `index-master.cfg`, `index-master-live.cfg`. A fix PR is being opened separately; `index-fixed*.cfg` models it. *PR link: TODO.*
-4. **Lease expiry lets two hosts run one workflow, and the later persist overwrites the earlier.** Config: `lease-expiry.cfg`. This one is plausible but unconfirmed against real code (the in-memory lock can't expire, so there is no repro). Closing it needs a fencing token or an optimistic version check on `PersistWorkflow`, which changes the persistence contract. *Investigation: TODO.*
+1. **A waiter is stranded when `TryProcessSubscription` gives up on a busy event lock. Fixed by [#1472](https://github.com/danielgerlag/workflow-core/pull/1472).** A workflow that starts waiting while another consumer still holds the lock on the same event (for example, delivering it to another waiting workflow) tried the event lock about 11 times over roughly a second, logged `Failed to lock` and moved on. The consumer then marked the event processed, so the queued copy was dropped and the workflow waited forever for an event that matched. #1472 keeps retrying the event lock instead. The pre-fix behavior is kept in `before-1472-stranded-giveup.cfg` and `before-1472-giveup-live.cfg`.
+2. **A waiter is stranded when the past-event check fails or the host dies after the subscription is saved. Still open.** Matching a new subscription against already-published events is a single best-effort step after the persist. If it throws or the process dies, nothing retries it. Config: `master-stranded-crash.cfg`, which still violates after #1472 because it needs a durable check (a design decision). *Design discussion: TODO.*
+3. **`QueueConsumer` loses a second pass queued while the item is finishing. Fixed by [#1473](https://github.com/danielgerlag/workflow-core/pull/1473).** With `EnableSecondPasses = true` (`IndexConsumer`), the dispatcher's "item is busy" check and its `_secondPasses.Add` weren't atomic with the worker's last "no second pass" check and `_activeTasks` removal. The request could be dropped, so the search index stayed stale, or a stale `_secondPasses` entry was left behind. The pre-fix behavior is kept in `before-1473-index.cfg` and `before-1473-index-live.cfg`.
+4. **Lease expiry lets two hosts run one workflow, and the later persist overwrites the earlier. Still open.** Config: `lease-expiry.cfg`. This one is plausible but unconfirmed against real code (the in-memory lock can't expire, so there is no repro). Closing it needs a fencing token or an optimistic version check on `PersistWorkflow`, which changes the persistence contract. *Investigation: TODO.*
 
 ## How CI uses the models
 
 `.github/workflows/formal.yml` runs `formal/run-checks.sh`, which reads `checks.txt` and runs TLC on each config.
 
 - **`fast` suite** (a few seconds, no state-space explosion): `second-pass` and `workflow-lock`. Runs on pull requests and pushes that touch `src/WorkflowCore/**`, `formal/**` or the workflow file.
-- **`slow` suite**: `event-delivery`. Runs nightly and on demand (`workflow_dispatch`, which also runs the fast suite). Each config is its own parallel job. The two safety configs (25 to 32 million distinct states each) took 7 to 8 minutes locally with 4 workers, so expect 10 to 15 minutes on a hosted runner. The other four take under a minute.
+- **`slow` suite**: `event-delivery`. Runs nightly and on demand (`workflow_dispatch`, which also runs the fast suite). Each config is its own parallel job. The two safety configs (25 to 32 million distinct states each) took 7 to 8 minutes locally with 4 workers, so expect 10 to 15 minutes on a hosted runner. The other two take under a minute.
 
-A config that is expected to hold fails the job if TLC reports any error. A config that reproduces a known violation is checked the other way round: the job fails unless TLC reports exactly the listed properties as violated. This keeps the known bug visible in CI and fails the job if an edit to a model quietly stops reproducing it, which an excluded config couldn't catch. The check is on the model and doesn't depend on the C# code, so it stays green while a fix PR is under review.
+A config that is expected to hold fails the job if TLC reports any error. A config that reproduces a known violation is checked the other way round: the job fails unless TLC reports exactly the listed properties as violated. This keeps the known issue visible in CI and fails the job if an edit to a model quietly stops reproducing it, which an excluded config couldn't catch. The check is on the model and doesn't depend on the C# code.
 
-**TODO when a fix merges:** change that bug's `master-*` / `index-master*` line in `checks.txt` to `pass` once the model is switched to the fixed variant (for bug 3, `index-fixed*.cfg` becomes the master model; for bug 1, `fix-nogiveup-*.cfg` does), delete the superseded config, update this README, and add the PR number above.
+Bugs 1 and 3 were fixed by #1472 and #1473, so the configs that model `master` now use the fixed behavior and expect a pass. The configs that model the code before those fixes are kept as `before-1472-*` and `before-1473-*` and are not run in CI. Bugs 2 and 4 are still open and are still checked as expected violations (`master-stranded-crash.cfg`, `lease-expiry.cfg`). When one of them is fixed, switch its config to the fixed model, change its line in `checks.txt` to `pass`, and update this README.
 
 CI pins `tla2tools.jar` to a release and verifies its SHA-256 before running it. The job has `contents: read` permissions and uses no secrets.
 
@@ -154,12 +155,12 @@ To run one config by hand, for example to see a counterexample trace:
 
 ```sh
 cd formal/second-pass
-java -cp $TLA2TOOLS tlc2.TLC -workers auto -config index-master.cfg SecondPass.tla
+java -cp $TLA2TOOLS tlc2.TLC -workers auto -continue -config before-1473-index.cfg SecondPass.tla
 ```
 
 TLC writes `states/` next to the spec; those are ignored by `formal/.gitignore`.
 
-The `view.ts` files and the `charts/` directories come from drawing the shortest bug paths with a statechart tool (`event-delivery/charts/stranded-giveup.md` is the `NoStrandedWaiter` trace, `second-pass/charts/index-master.md` is the full second-pass chart). They are documentation only and nothing in CI uses them.
+The `view.ts` files and the `charts/` directories come from drawing the shortest bug paths with a statechart tool (`event-delivery/charts/stranded-giveup.md` is the `NoStrandedWaiter` trace, `second-pass/charts/before-1473-index.md` is the full second-pass chart from before #1473). They are documentation only and nothing in CI uses them.
 
 ## Out of scope
 

@@ -7,11 +7,10 @@ name: Formal models (TLA+)
 # slow: event-delivery model, 10 to 15 minutes for the longest config (each
 #       config is its own parallel job). Runs nightly and on demand.
 #
-# TODO: configs named master-* in formal/checks.txt reproduce known bugs and are
-# checked as expected violations. When a fix for one of them merges, move the
-# model to its fixed variant and change the expectation to "pass"
-# (see "Known violations" in formal/README.md).
-
+# Configs that reproduce a bug that is still open on master (the past-event
+# check failing, and lock lease expiry) are checked as expected violations.
+# Bugs fixed by #1472 and #1473 are modelled as fixed and expect a pass
+# (see "Known issues" in formal/README.md).
 on:
   pull_request:
     branches: [ master ]
