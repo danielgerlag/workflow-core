@@ -70,6 +70,37 @@ namespace WorkflowCore.UnitTests
         }
 
         [Fact]
+        public void GetWorkflowInstance_should_not_bring_back_default_collection_items()
+        {
+            var data = new TestDataWithDefaults();
+            data.Items.Remove("default");
+            data.Items.Add("stored");
+            var workflow = new WorkflowInstance
+            {
+                Data = data,
+                Description = "My Description",
+                Status = WorkflowStatus.Runnable,
+                NextExecution = 0,
+                Version = 1,
+                WorkflowDefinitionId = "My Workflow"
+            };
+            workflow.ExecutionPointers.Add(new ExecutionPointer
+            {
+                Id = Guid.NewGuid().ToString(),
+                Active = true,
+                StepId = 0
+            });
+            var workflowId = Subject.CreateNewWorkflow(workflow).Result;
+
+            var firstLoad = Subject.GetWorkflowInstance(workflowId).Result;
+            Subject.PersistWorkflow(firstLoad).Wait();
+            var secondLoad = Subject.GetWorkflowInstance(workflowId).Result;
+
+            secondLoad.Data.Should().BeOfType<TestDataWithDefaults>()
+                .Which.Items.Should().Equal("stored");
+        }
+
+        [Fact]
         public void GetWorkflowInstances_should_retrieve_workflows()
         {
             var workflow01 = new WorkflowInstance
@@ -298,5 +329,10 @@ namespace WorkflowCore.UnitTests
     public class TestData
     {
         public int Value1 { get; set; }
+    }
+
+    public class TestDataWithDefaults
+    {
+        public List<string> Items { get; set; } = new List<string> { "default" };
     }
 }

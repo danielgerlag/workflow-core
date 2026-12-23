@@ -9,6 +9,7 @@ using Newtonsoft.Json;
 using StackExchange.Redis;
 using WorkflowCore.Interface;
 using WorkflowCore.Models;
+using WorkflowCore.Services;
 
 namespace WorkflowCore.Providers.Redis.Services
 {
@@ -25,7 +26,7 @@ namespace WorkflowCore.Providers.Redis.Services
         private readonly IConnectionMultiplexer _multiplexer;
         private readonly IDatabase _redis;
 
-        private readonly JsonSerializerSettings _serializerSettings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All };
+        private JsonSerializerSettings _serializerSettings => new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All, ContractResolver = StoredStateContractResolver.Default };
         private readonly bool _removeComplete;
 
         public bool SupportsScheduledCommands => false;

@@ -1,6 +1,7 @@
 ﻿using System;
 using Newtonsoft.Json;
 using WorkflowCore.Models;
+using WorkflowCore.Services;
 
 namespace WorkflowCore.Providers.Azure.Models
 {
@@ -28,7 +29,7 @@ namespace WorkflowCore.Providers.Azure.Models
 
         public DateTime? ExternalTokenExpiry { get; set; }
 
-        private static JsonSerializerSettings SerializerSettings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All };
+        private static JsonSerializerSettings SerializerSettings => new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All, ContractResolver = StoredStateContractResolver.Default };
 
         public static PersistedSubscription FromInstance(EventSubscription instance)
         {
