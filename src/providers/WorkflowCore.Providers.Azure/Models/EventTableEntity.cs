@@ -3,6 +3,7 @@ using Azure;
 using Azure.Data.Tables;
 using Newtonsoft.Json;
 using WorkflowCore.Models;
+using WorkflowCore.Services;
 
 namespace WorkflowCore.Providers.Azure.Models
 {
@@ -19,7 +20,7 @@ namespace WorkflowCore.Providers.Azure.Models
         public DateTime EventTime { get; set; }
         public bool IsProcessed { get; set; }
 
-        private static JsonSerializerSettings SerializerSettings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All };
+        private static JsonSerializerSettings SerializerSettings => new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All, ContractResolver = StoredStateContractResolver.Default };
 
         public static EventTableEntity FromInstance(Event instance)
         {
