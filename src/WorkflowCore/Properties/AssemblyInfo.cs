@@ -1,4 +1,5 @@
 ﻿using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 // General Information about an assembly is controlled through the following
@@ -16,3 +17,7 @@ using System.Runtime.InteropServices;
 
 // The following GUID is for the ID of the typelib if this project is exposed to COM
 [assembly: Guid("b7b2ea4d-e7f0-43e2-942a-3a5aa8f57272")]
+
+[assembly: InternalsVisibleTo("WorkflowCore.Providers.AWS")]
+[assembly: InternalsVisibleTo("WorkflowCore.Providers.Azure")]
+[assembly: InternalsVisibleTo("WorkflowCore.Providers.Redis")]

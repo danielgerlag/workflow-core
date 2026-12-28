@@ -3,6 +3,7 @@ using Azure;
 using Azure.Data.Tables;
 using Newtonsoft.Json;
 using WorkflowCore.Models;
+using WorkflowCore.Services;
 
 namespace WorkflowCore.Providers.Azure.Models
 {
@@ -24,7 +25,7 @@ namespace WorkflowCore.Providers.Azure.Models
         public DateTime CreateTime { get; set; }
         public DateTime? CompleteTime { get; set; }
 
-        private static JsonSerializerSettings SerializerSettings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All };
+        private static JsonSerializerSettings SerializerSettings => new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All, ContractResolver = StoredStateContractResolver.Default };
 
         public static WorkflowTableEntity FromInstance(WorkflowInstance instance)
         {

@@ -4,12 +4,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using WorkflowCore.Models;
+using WorkflowCore.Services;
 
 namespace WorkflowCore.Providers.AWS
 {
     internal static class ModelExtensions
     {
-        private static JsonSerializerSettings SerializerSettings = new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All };
+        private static JsonSerializerSettings SerializerSettings => new JsonSerializerSettings { TypeNameHandling = TypeNameHandling.All, ContractResolver = StoredStateContractResolver.Default };
 
         public static Dictionary<string, AttributeValue> ToDynamoMap(this WorkflowInstance source)
         {
