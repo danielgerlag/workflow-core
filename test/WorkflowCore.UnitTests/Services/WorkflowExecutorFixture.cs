@@ -115,6 +115,39 @@ namespace WorkflowCore.UnitTests.Services
             A.CallTo(() => ResultProcesser.ProcessExecutionResult(instance, A<WorkflowDefinition>.Ignored, A<ExecutionPointer>.Ignored, step1, A<ExecutionResult>.Ignored, A<WorkflowExecutorResult>.Ignored)).MustHaveHappened();
         }
 
+        [Fact]
+        public async Task should_await_async_step_scope_disposal()
+        {
+            var scope = A.Fake<IServiceScope>(options => options.Implements<IAsyncDisposable>());
+            var disposal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            A.CallTo(() => ScopeProvider.CreateScope(A<IStepExecutionContext>._)).Returns(scope);
+            A.CallTo(() => scope.ServiceProvider).Returns(ServiceProvider);
+            A.CallTo(() => ((IAsyncDisposable)scope).DisposeAsync()).Returns(new ValueTask(disposal.Task));
+
+            var body = A.Fake<IStepBody>();
+            A.CallTo(() => body.RunAsync(A<IStepExecutionContext>._)).Returns(ExecutionResult.Next());
+            Given1StepWorkflow(BuildFakeStep(body), "Workflow", 1);
+            var instance = new WorkflowInstance
+            {
+                Id = "001",
+                WorkflowDefinitionId = "Workflow",
+                Version = 1,
+                Status = WorkflowStatus.Runnable,
+                ExecutionPointers = new ExecutionPointerCollection(new List<ExecutionPointer>
+                {
+                    new ExecutionPointer { Id = "1", Active = true, StepId = 0 }
+                })
+            };
+
+            var execution = Subject.Execute(instance);
+            A.CallTo(() => ((IAsyncDisposable)scope).DisposeAsync()).MustHaveHappenedOnceExactly();
+            execution.IsCompleted.Should().BeFalse();
+
+            disposal.SetResult(true);
+            (await execution).Errors.Should().BeEmpty();
+            A.CallTo(() => scope.Dispose()).MustNotHaveHappened();
+        }
+
         [Fact(DisplayName = "Should call execute middleware when not completed")]
         public void should_call_execute_middleware_when_not_completed()
         {
